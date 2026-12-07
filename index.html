@@ -1028,10 +1028,14 @@ function md5Hex(bytes) {
   odv.setInt32(8, c0, true); odv.setInt32(12, d0, true);
   return Array.from(out).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-function md5OfBinaryString(image) {
-  const u = new Uint8Array(image.length);
-  for (let i = 0; i < image.length; i++) u[i] = image.charCodeAt(i) & 0xff;
-  return md5Hex(u);
+function md5OfFlashImage(image) {
+  // esptool-js 0.7.1 传入的是 Uint8Array；旧版传二进制字符串，两种都兼容。
+  if (typeof image === 'string') {
+    const u = new Uint8Array(image.length);
+    for (let i = 0; i < image.length; i++) u[i] = image.charCodeAt(i) & 0xff;
+    return md5Hex(u);
+  }
+  return md5Hex(image instanceof Uint8Array ? image : new Uint8Array(image));
 }
 
 /* ================= 固件下载与校验 ================= */
@@ -1112,7 +1116,7 @@ async function runFlash(kind) {
       eraseAll,
       compress: true,
       reportProgress,
-      calculateMD5Hash: md5OfBinaryString
+      calculateMD5Hash: md5OfFlashImage
     });
     setProgress(1);
     $('progressLabel').textContent = '写入完成，正在硬复位…';
