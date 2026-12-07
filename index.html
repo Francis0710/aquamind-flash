@@ -1112,7 +1112,9 @@ async function runFlash(kind) {
       fileArray,
       flashSize: '16MB',
       flashMode: 'dio',
-      flashFreq: '80',
+      // esptool-js 0.7.1 的频率键是 '80m'/'40m'/'26m'/'20m'；
+      // 传 '80' 会查表得 undefined，镜像头被写成 1MB+40MHz（日志 Flash params set to 200）。
+      flashFreq: '80m',
       eraseAll,
       compress: true,
       reportProgress,
@@ -1171,7 +1173,7 @@ $('localErase').addEventListener('change', () => {
   b.classList.toggle('btn-primary', !$('localErase').checked);
 });
 $('btnFlashLocal').addEventListener('click', async () => {
-  if (flashing || !serialOK) return;
+  if (flashing || !serialOK || modalResolve) return; // 确认框已打开时忽略重复点击
   if ($('localErase').checked) {
     const ok = await confirmDanger();
     if (!ok) return;
