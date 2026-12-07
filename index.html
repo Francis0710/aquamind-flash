@@ -576,10 +576,10 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
       <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>ST7789 · 240×240</span>
     </div>
     <div class="card">
-      <p class="muted" style="font-size:14.5px">官方预设（微雪 ESP32-S3-LCD-1.3）：SCK=40 · MOSI=41 · RST=42 · DC=38 · CS=39 · BL=20 · mode=0 · rot=0 · inv=1 · mhz=40。GPIO 范围 0–48，-1 表示未接；mhz 范围 10–80。</p>
+      <p class="muted" style="font-size:14.5px">我的板子预设（ESP32-S3 · CyberTank v14.2）：SCK=40 · MOSI=41 · RST=42 · DC=38 · CS=39 · BL=20 · SPI 模式 0 · 旋转 0° · 反色开启 · 40 MHz。GPIO 支持 -1（未接）和 0–48，SPI 频率范围为 10–80 MHz。</p>
       <div class="wiring-actions" style="margin-top:14px">
         <button id="btnPreset" class="btn btn-ghost" type="button">
-          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>填入官方预设
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>填入我的板子预设
         </button>
         <span id="pinsNote" class="field-note" role="status" aria-live="polite"></span>
       </div>
@@ -587,10 +587,10 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
       <p id="pinsError" class="field-error" role="alert" hidden></p>
       <div class="cmd-row">
         <select id="pinsFmt" aria-label="固件命令格式" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:13px">
+          <option value="cybertank" selected>CyberTank：pins 位置参数</option>
           <option value="aquamind">AquaMind：set pins k=v</option>
-          <option value="cybertank">CyberTank：pins 位置参数</option>
         </select>
-        <code id="pinsCmd" class="cmd">set pins …</code>
+        <code id="pinsCmd" class="cmd">pins …</code>
         <button id="btnCopyPins" class="btn btn-ghost btn-sm" type="button">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>复制
         </button>
@@ -1339,7 +1339,7 @@ function refreshPins() {
 $('btnPreset').addEventListener('click', () => {
   PIN_FIELDS.forEach((f) => { $('pin-' + f.k).value = String(f.def); });
   refreshPins();
-  $('pinsNote').textContent = '已填入官方预设（微雪 ESP32-S3-LCD-1.3）。';
+  $('pinsNote').textContent = '已填入我的板子预设。';
 });
 $('pinsFmt').addEventListener('change', () => {
   refreshPins();
