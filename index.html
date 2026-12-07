@@ -418,6 +418,7 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
       <a href="#flash">烧录</a>
       <a href="#wiring">接线</a>
       <a href="#monitor">串口监视</a>
+      <a href="#console">控制台</a>
       <a href="#faq">常见问题</a>
     </nav>
     <button id="themeToggle" class="icon-btn theme-toggle" type="button" aria-label="切换深色主题" aria-pressed="false">
@@ -634,6 +635,41 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
       </div>
     </div>
   </section>
+
+  <!-- 控制台入口 -->
+  <section class="wrap" id="console" aria-labelledby="consoleTitle">
+    <div class="section-head">
+      <h2 id="consoleTitle">控制台（控制面板）</h2>
+      <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>由板子托管 · 需同一局域网</span>
+    </div>
+    <div class="card">
+      <p class="field-note" style="margin-top:0">控制台是<strong>由板子自己托管</strong>的网页（养生物、调场景与亮度、导入自定义画面、接 AI 大脑），不在本烧录站里。烧录完成后用下面任一方式打开，前提是电脑/手机与板子在同一网络：</p>
+      <h3 style="margin:14px 0 6px">方式一：热点模式（烧录后立即可用）</h3>
+      <p class="field-note" style="margin-top:0">让电脑/手机连接板子发出的 WiFi 热点 <span class="cmd">AquaMind-S3</span>，然后点击：</p>
+      <p style="margin:8px 0 0"><a class="btn btn-primary" href="http://192.168.4.1/" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>打开控制台（192.168.4.1）</a></p>
+      <h3 style="margin:18px 0 6px">方式二：路由模式（板子已配网连路由）</h3>
+      <p class="field-note" style="margin-top:0">板子已连你的路由时，输入路由分配给它的 IP（串口监视开机横幅或 <span class="cmd">get state</span> 的 sta.ip 字段可查）：</p>
+      <form id="consoleForm" class="send-row">
+        <label class="sr-only" for="consoleIp">板子 IP 地址</label>
+        <input id="consoleIp" type="text" placeholder="如 192.168.43.26" autocomplete="off" spellcheck="false">
+        <button id="btnOpenConsole" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>打开控制台</button>
+      </form>
+      <p class="field-note" style="margin-top:10px">打不开时：确认与板子同一局域网（热点模式需连 AquaMind-S3）；控制台由板子提供，无需互联网。浏览器若提示「不安全」，属局域网 HTTP 地址的正常提示，继续访问即可。</p>
+    </div>
+  </section>
+  <script>
+  (function () {
+    var f = document.getElementById('consoleForm');
+    if (!f) return;
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = (document.getElementById('consoleIp').value || '').trim()
+        .replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+      if (!/^[a-zA-Z0-9.\-]+(:\d+)?$/.test(v)) { alert('请输入有效的 IP 或主机名，如 192.168.43.26'); return; }
+      window.open('http://' + v + '/', '_blank', 'noopener');
+    });
+  })();
+  </script>
 
   <!-- 常见问题 -->
   <section class="wrap" id="faq" aria-labelledby="faqTitle">
