@@ -645,8 +645,9 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
     <div class="card">
       <p class="field-note" style="margin-top:0">控制台是<strong>由板子自己托管</strong>的网页（养生物、调场景与亮度、导入自定义画面、接 AI 大脑），不在本烧录站里。烧录完成后用下面任一方式打开，前提是电脑/手机与板子在同一网络：</p>
       <h3 style="margin:14px 0 6px">方式一：热点模式（烧录后立即可用）</h3>
-      <p class="field-note" style="margin-top:0">让电脑/手机连接板子发出的 WiFi 热点 <span class="cmd">AquaMind-S3</span>，然后点击：</p>
-      <p style="margin:8px 0 0"><a class="btn btn-primary" href="http://192.168.4.1/" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>打开控制台（192.168.4.1）</a></p>
+      <p class="field-note" style="margin-top:0">让电脑/手机连接板子发出的 WiFi 热点 <span class="cmd">AquaMind-S3</span>，密码 <span class="cmd">aquamind123</span>（有密码，不是开放网络），连上后再点击：</p>
+      <p style="margin:8px 0 0"><a class="btn btn-primary" id="btnApConsole" href="http://192.168.4.1/" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>打开控制台（192.168.4.1）</a></p>
+      <p class="field-note" id="apConsoleNote" style="margin-top:8px">点击会在新标签打开。若新标签提示无法访问：说明当前设备没连 AquaMind-S3 热点（或板子未上电）——热点网段 192.168.4.x 只有连上热点才可达；板子已连路由时请改用方式二。</p>
       <h3 style="margin:18px 0 6px">方式二：路由模式（板子已配网连路由）</h3>
       <p class="field-note" style="margin-top:0">板子已连你的路由时，输入路由分配给它的 IP（串口监视开机横幅或 <span class="cmd">get state</span> 的 sta.ip 字段可查）：</p>
       <form id="consoleForm" class="send-row">
@@ -654,7 +655,17 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
         <input id="consoleIp" type="text" placeholder="如 192.168.43.26" autocomplete="off" spellcheck="false">
         <button id="btnOpenConsole" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>打开控制台</button>
       </form>
-      <p class="field-note" style="margin-top:10px">打不开时：确认与板子同一局域网（热点模式需连 AquaMind-S3）；控制台由板子提供，无需互联网。浏览器若提示「不安全」，属局域网 HTTP 地址的正常提示，继续访问即可。</p>
+      <h3 style="margin:18px 0 6px">方式三：串口配网（把板子连进你自己的路由 WiFi）</h3>
+      <p class="field-note" style="margin-top:0">别人拿到板子后想连自家路由：USB 连板子、在本页连接串口监视后，填写路由 WiFi 名称与密码并写入。板子保存后约 0.5 秒自动重启并连接该路由；重启后在监视日志开机横幅或 <span class="cmd">get state</span> 里看分到的 IP，再用方式二打开控制台。写错凭据只会导致连不上路由，热点 AquaMind-S3 不受影响，可重写。</p>
+      <form id="wifiForm" class="send-row" style="flex-wrap:wrap">
+        <label class="sr-only" for="wfSsid">路由 WiFi 名称</label>
+        <input id="wfSsid" type="text" placeholder="WiFi 名称（SSID）" autocomplete="off" spellcheck="false" style="flex:1;min-width:160px">
+        <label class="sr-only" for="wfPass">路由 WiFi 密码</label>
+        <input id="wfPass" type="text" placeholder="WiFi 密码（开放网络留空）" autocomplete="off" spellcheck="false" style="flex:1;min-width:160px">
+        <button id="btnWifiSave" class="btn btn-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>写入并重启连网</button>
+      </form>
+      <p class="field-note" id="wifiNote" style="margin-top:8px">也可在控制台「系统」页的 WiFi 表单配网（后台连接、不重启、热点不掉）。</p>
+      <p class="field-note" style="margin-top:10px">打不开时：确认与板子同一局域网（热点模式需连 AquaMind-S3，密码 aquamind123）；控制台由板子提供，无需互联网。浏览器若提示「不安全」，属局域网 HTTP 地址的正常提示，继续访问即可。</p>
     </div>
   </section>
   <script>
@@ -667,6 +678,11 @@ details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5p
         .replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
       if (!/^[a-zA-Z0-9.\-]+(:\d+)?$/.test(v)) { alert('请输入有效的 IP 或主机名，如 192.168.43.26'); return; }
       window.open('http://' + v + '/', '_blank', 'noopener');
+    });
+    var ap = document.getElementById('btnApConsole');
+    if (ap) ap.addEventListener('click', function () {
+      var n = document.getElementById('apConsoleNote');
+      if (n) n.textContent = '已在新标签打开。若显示无法访问：当前设备没连 AquaMind-S3 热点（密码 aquamind123）或板子未上电；板子已连路由时请改用方式二输入板子 IP。';
     });
   })();
   </script>
@@ -1287,6 +1303,30 @@ $('btnSendPins').addEventListener('click', async () => {
   } catch (e) {
     note.textContent = '发送失败：' + friendlyErr(e);
     logFlash('发送接线配置失败：' + friendlyErr(e), 'err');
+  }
+});
+
+/* ---- 串口配网：写入路由 WiFi（密码不回显进日志） ---- */
+$('wifiForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const note = $('wifiNote');
+  const ssid = $('wfSsid').value.trim();
+  const pass = $('wfPass').value;
+  if (!ssid || ssid.length > 32) { note.textContent = 'WiFi 名称需 1–32 字符。'; return; }
+  if (pass.length > 63) { note.textContent = 'WiFi 密码最长 63 字符。'; return; }
+  if (!serialOK) { note.textContent = '当前环境不支持 Web Serial：请用 Chrome/Edge 并以 HTTPS 或 localhost 打开本页。'; return; }
+  const cmd = 'set wifi ssid=' + ssid + (pass ? ' pass=' + pass : '');
+  note.textContent = '正在发送…';
+  try {
+    if (loader) await releaseLoader();
+    if (!monitorSession) await openMonitor();
+    await monitorSession.writer.write(new TextEncoder().encode(cmd + '\n'));
+    appendLog($('monitorLog'), '> set wifi ssid=' + ssid + ' pass=******', 'log-out');
+    logFlash('已发送配网：set wifi ssid=' + ssid + ' pass=******', 'ok');
+    note.textContent = '已写入。板子约 0.5 秒后自动重启并连接该路由；重启后在监视日志开机横幅看分到的 IP，再用方式二打开控制台。凭据写错时热点不受影响，可重写。';
+  } catch (err) {
+    note.textContent = '发送失败：' + friendlyErr(err);
+    logFlash('配网发送失败：' + friendlyErr(err), 'err');
   }
 });
 
