@@ -1,0 +1,26 @@
+{
+  "project": "AquaMind",
+  "version": "1.0.0",
+  "chip": "ESP32-S3",
+  "flash_size": "16MB",
+  "baud": 921600,
+  "merged": {
+    "file": "merged.bin",
+    "offset": 0,
+    "sha256": "b2da19113452561dcfcfe91142b9afdc9ab5469251a6b43a04cfdbd845bacbc6"
+  },
+  "parts": [
+    {
+      "file": "bootloader.bin",
+      "offset": 0
+    },
+    {
+      "file": "partitions.bin",
+      "offset": 32768
+    },
+    {
+      "file": "firmware.bin",
+      "offset": 65536
+    }
+  ]
+}

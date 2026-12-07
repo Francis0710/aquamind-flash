@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaMind 烧录站 · 灵汐水族箱固件在线烧录</title>
+<meta name="description" content="AquaMind（灵汐水族箱）公开烧录站：浏览器 Web Serial 在线烧录 ESP32-S3 固件、配置屏幕接线、串口监视。纯静态、无 CDN。">
+<script>
+/* 首屏前应用已保存的主题，避免闪烁 */
+(function () {
+  try {
+    var t = localStorage.getItem('aquamind-theme');
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* 隐私模式下忽略 */ }
+})();
+</script>
+<style>
+/* ============ 设计 token（契约 §2，组件内只引用变量） ============ */
+:root {
+  --bg: #ffffff;
+  --surface: #f9f9f9;
+  --surface-2: #f0f0f0;
+  --text: #0d0d0d;
+  --text-2: #5d5d5d;
+  --border: #e5e5e5;
+  --btn-primary-bg: #0d0d0d;
+  --btn-primary-text: #ffffff;
+  --ok: #10a37f;
+  --err: #ef4444;
+  --warn: #f59e0b;
+  /* 派生 token：状态文字/底色（保证双主题对比度 ≥ 4.5:1） */
+  --ok-text: #0b7a5f;
+  --err-text: #c02626;
+  --warn-text: #92600a;
+  --ok-soft: #e6f5f0;
+  --err-soft: #fdeaea;
+  --warn-soft: #fdf2df;
+  --btn-danger-bg: #d92d20;
+  --btn-danger-text: #ffffff;
+  --scrim: rgba(13, 13, 13, 0.45);
+  --font-sans: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --maxw: 1120px;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #212121;
+  --surface: #171717;
+  --surface-2: #2f2f2f;
+  --text: #ececec;
+  --text-2: #b4b4b4;
+  --border: #424242;
+  --btn-primary-bg: #ececec;
+  --btn-primary-text: #0d0d0d;
+  --ok-text: #4fc9a5;
+  --err-text: #f08c8c;
+  --warn-text: #e8b45a;
+  --ok-soft: #16332b;
+  --err-soft: #3a2222;
+  --warn-soft: #38301c;
+  --btn-danger-bg: #ef4444;
+  --btn-danger-text: #0d0d0d;
+  --scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+/* ============ 基础 ============ */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-weight: 600; line-height: 1.25; margin: 0; }
+p { margin: 0; }
+a { color: inherit; }
+.num, .cmd, .log, input[type="number"] { font-variant-numeric: tabular-nums; }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
+.muted { color: var(--text-2); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
+.skip-link {
+  position: absolute; left: 16px; top: 8px; z-index: 100;
+  transform: translateY(-200%);
+  background: var(--btn-primary-bg); color: var(--btn-primary-text);
+  padding: 10px 18px; border-radius: 999px; text-decoration: none;
+  transition: transform 180ms ease-out;
+}
+.skip-link:focus { transform: translateY(0); }
+.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.icon-sm { width: 16px; height: 16px; }
+
+/* ============ 按钮（触控目标 ≥ 44px） ============ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 20px;
+  border-radius: 999px; border: 1px solid transparent;
+  font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.3;
+  cursor: pointer; text-decoration: none;
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.btn:hover:not(:disabled) { opacity: 0.85; }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--btn-primary-bg); color: var(--btn-primary-text); }
+.btn-ghost { background: transparent; border-color: var(--border); color: var(--text); }
+.btn-danger { background: var(--btn-danger-bg); color: var(--btn-danger-text); }
+.btn-lg { min-height: 52px; padding: 14px 28px; font-size: 16px; }
+.btn-sm { min-height: 44px; padding: 8px 16px; font-size: 14px; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: 999px;
+  border: 1px solid var(--border); background: transparent; color: var(--text);
+  cursor: pointer; transition: opacity 180ms ease-out;
+}
+.icon-btn:hover { opacity: 0.8; }
+
+/* ============ 顶栏 ============ */
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--bg); border-bottom: 1px solid var(--border);
+}
+.topbar-inner { display: flex; align-items: center; gap: 16px; min-height: 64px; }
+.brand {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 18px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em;
+  min-height: 44px;
+}
+.brand .icon { color: var(--ok); }
+.topnav { display: flex; gap: 2px; margin-left: auto; }
+.topnav a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px;
+  border-radius: 999px; text-decoration: none; color: var(--text-2); font-size: 15px;
+  transition: opacity 180ms ease-out;
+}
+.topnav a:hover { color: var(--text); opacity: 0.85; }
+.theme-toggle { margin-left: 8px; }
+.theme-toggle .i-moon { display: none; }
+[data-theme="dark"] .theme-toggle .i-sun { display: none; }
+[data-theme="dark"] .theme-toggle .i-moon { display: block; }
+
+/* ============ Hero ============ */
+.hero { padding: 72px 20px 48px; text-align: center; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: var(--text-2); font-size: 14px; font-weight: 500;
+  border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px;
+  background: var(--surface);
+}
+.hero h1 {
+  margin: 20px auto 16px; max-width: 760px;
+  font-size: clamp(1.8rem, 4.5vw + 0.4rem, 3rem); letter-spacing: -0.02em;
+}
+.lede { margin: 0 auto; max-width: 640px; color: var(--text-2); font-size: 17px; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 28px; }
+.hero-note { margin-top: 18px; color: var(--text-2); font-size: 13.5px; }
+
+/* ============ 横幅 / 提示 ============ */
+.banner {
+  display: flex; gap: 10px; align-items: flex-start;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 12px 16px; font-size: 14.5px; text-align: left;
+}
+.banner .icon { margin-top: 2px; }
+.banner-warn { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn); }
+.banner-err { background: var(--err-soft); color: var(--err-text); border-color: var(--err); }
+.banner-info { background: var(--surface); color: var(--text-2); }
+.banner-ok { background: var(--ok-soft); color: var(--ok-text); border-color: var(--ok); }
+.hero .banner { max-width: 720px; margin: 24px auto 0; }
+
+/* ============ 区块与卡片 ============ */
+section { padding: 40px 0; }
+.section-title { font-size: 24px; letter-spacing: -0.01em; margin-bottom: 8px; }
+.section-sub { color: var(--text-2); margin-bottom: 20px; font-size: 15px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.section-head h2 { font-size: 24px; letter-spacing: -0.01em; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 24px;
+}
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg); color: var(--text-2);
+  padding: 5px 12px; font-size: 13px; font-weight: 500;
+}
+.chip .icon { width: 15px; height: 15px; }
+.chip-ok { color: var(--ok-text); border-color: var(--ok); }
+.chip-warn { color: var(--warn-text); border-color: var(--warn); }
+
+/* 三步卡片 */
+.steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; }
+.step-card { position: relative; }
+.step-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 999px;
+  background: var(--btn-primary-bg); color: var(--btn-primary-text);
+  font-size: 14px; font-weight: 600; margin-bottom: 12px;
+}
+.step-card h3 { font-size: 17px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+.step-card p { color: var(--text-2); font-size: 14.5px; }
+
+/* ============ 烧录操作台 ============ */
+.flash-card > * + * { margin-top: 18px; }
+.fw-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  background: var(--surface-2); border-radius: 999px; padding: 4px;
+}
+.tab {
+  flex: 1 1 auto; min-height: 44px; padding: 8px 18px;
+  border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--text-2);
+  font-family: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer;
+  transition: opacity 180ms ease-out;
+}
+.tab[aria-selected="true"] { background: var(--bg); border-color: var(--border); color: var(--text); }
+.tab:hover:not(:disabled) { opacity: 0.85; }
+.tab:disabled { opacity: 0.5; cursor: not-allowed; }
+.tabpanel > * + * { margin-top: 14px; }
+.tabpanel p { font-size: 14.5px; color: var(--text-2); }
+.parts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.parts-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px 14px; font-size: 14px;
+}
+.parts-list .cmd { font-size: 13px; color: var(--text-2); }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 13.5px; font-weight: 500; color: var(--text-2); }
+input[type="text"], input[type="number"], select {
+  width: 100%; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--text);
+  font-family: inherit; font-size: 15px;
+}
+input[type="file"] {
+  width: 100%; min-height: 44px; padding: 9px 12px;
+  border: 1px dashed var(--border); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--text-2); font-family: inherit; font-size: 14px;
+}
+input[type="file"]::file-selector-button {
+  min-height: 36px; margin-right: 12px; padding: 6px 16px;
+  border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text);
+  font-family: inherit; font-size: 14px; cursor: pointer;
+}
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14.5px; }
+.check-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--err); flex: none; }
+.field-error { color: var(--err-text); font-size: 13.5px; display: flex; gap: 6px; align-items: flex-start; }
+.field-note { color: var(--text-2); font-size: 13.5px; }
+
+/* 进度条（transform 动效） */
+.progress-block { display: grid; gap: 8px; }
+.progress-label { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--text-2); }
+.progress {
+  height: 8px; border-radius: 999px; background: var(--surface-2);
+  overflow: hidden; border: 1px solid var(--border);
+}
+.progress-fill {
+  height: 100%; width: 100%; border-radius: 999px;
+  background: var(--ok);
+  transform: scaleX(0); transform-origin: left center;
+  transition: transform 200ms ease-out;
+}
+.status-line { display: flex; align-items: center; gap: 8px; font-size: 14.5px; min-height: 28px; }
+.status-idle { color: var(--text-2); }
+.status-busy { color: var(--text); }
+.status-ok { color: var(--ok-text); }
+.status-err { color: var(--err-text); }
+.spinner {
+  width: 16px; height: 16px; flex: none;
+  border: 2px solid var(--border); border-top-color: var(--text);
+  border-radius: 999px; animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 日志面板（等宽） */
+.log-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.log-head h3 { font-size: 15px; }
+.log {
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 12px 14px; max-height: 320px; overflow-y: auto;
+  white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere;
+}
+.log-line { color: var(--text); }
+.log-err { color: var(--err-text); }
+.log-ok { color: var(--ok-text); }
+.log-warn { color: var(--warn-text); }
+.log-out { color: var(--text-2); }
+.log:empty::before { content: "（暂无日志）"; color: var(--text-2); }
+
+/* ============ 接线面板 ============ */
+.pins-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 16px; }
+.cmd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.cmd {
+  font-family: var(--font-mono); font-size: 13px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 12px 14px; flex: 1 1 260px; word-break: break-all; overflow-wrap: anywhere;
+}
+.wiring-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* ============ 串口监视 ============ */
+.monitor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; font-size: 13.5px; color: var(--text-2); }
+.send-row { display: flex; gap: 10px; margin-top: 14px; }
+.send-row input { flex: 1 1 auto; font-family: var(--font-mono); font-size: 14px; }
+
+/* ============ FAQ ============ */
+.faq-list { display: grid; gap: 10px; margin-top: 16px; }
+details {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 12px 16px; cursor: pointer;
+  font-weight: 500; font-size: 15px; list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary .chev { transition: transform 180ms ease-out; color: var(--text-2); }
+details[open] summary .chev { transform: rotate(180deg); }
+details .faq-body { padding: 0 16px 14px; color: var(--text-2); font-size: 14.5px; }
+
+/* ============ 页脚 ============ */
+.footer { border-top: 1px solid var(--border); padding: 32px 0; margin-top: 24px; }
+.footer-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.footer-inner p { font-size: 14px; }
+.footer-inner .muted { font-size: 13px; }
+.footer-inner .btn { margin-left: auto; }
+
+/* ============ 确认弹窗 ============ */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: var(--scrim);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal {
+  width: min(92vw, 440px); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 16px; padding: 24px;
+}
+.modal h3 { font-size: 18px; display: flex; align-items: center; gap: 8px; color: var(--err-text); }
+.modal p { margin-top: 12px; color: var(--text-2); font-size: 14.5px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+/* ============ 响应式（375px 无横向滚动） ============ */
+@media (max-width: 900px) {
+  .steps-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .topnav { display: none; }
+  .theme-toggle { margin-left: auto; }
+  .hero { padding: 48px 20px 32px; }
+  section { padding: 28px 0; }
+  .card { padding: 18px; }
+}
+@media (max-width: 480px) {
+  .wrap { padding: 0 16px; }
+  .hero { padding: 40px 16px 24px; }
+  .hero-actions .btn { width: 100%; }
+  .pins-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .send-row { flex-wrap: wrap; }
+  .send-row .btn { width: 100%; }
+  .footer-inner .btn { margin-left: 0; }
+}
+
+/* ============ 动效减弱 ============ */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+
+<!-- 内联 SVG 图标族（Lucide 风格线性图标，stroke 1.8，无 emoji） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.8C12 2.8 5.6 9.5 5.6 14a6.4 6.4 0 0 0 12.8 0C18.4 9.5 12 2.8 12 2.8Z"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 0 1-10 0V8ZM12 16v6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10.5 10.5h3v3h-3zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3ZM12 9.5v4.5M12 17.4v.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2 15 22l-4-9-9-4 20-7Z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top" aria-label="AquaMind 回到顶部">
+      <svg class="icon" aria-hidden="true"><use href="#i-drop"/></svg>
+      <span>AquaMind</span>
+    </a>
+    <nav class="topnav" aria-label="页面导航">
+      <a href="#flash">烧录</a>
+      <a href="#wiring">接线</a>
+      <a href="#monitor">串口监视</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <button id="themeToggle" class="icon-btn theme-toggle" type="button" aria-label="切换深色主题" aria-pressed="false">
+      <svg class="icon i-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      <svg class="icon i-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <!-- Hero -->
+  <section class="hero" id="top" aria-labelledby="heroTitle">
+    <p class="eyebrow"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-drop"/></svg>AquaMind · 灵汐水族箱</p>
+    <h1 id="heroTitle">把一片会思考的水族箱，装进你的 ESP32-S3</h1>
+    <p class="lede">无需安装任何软件：用浏览器连接开发板，在线烧录 AquaMind 固件，配置屏幕接线，并通过串口监视查看设备状态。</p>
+    <div class="hero-actions">
+      <button id="heroConnect" class="btn btn-primary btn-lg" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>连接设备，开始烧录
+      </button>
+      <a class="btn btn-ghost btn-lg" href="#steps">查看烧录步骤</a>
+    </div>
+    <div id="supportBanner" class="banner banner-warn" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <span id="supportText"></span>
+    </div>
+    <p class="hero-note">支持桌面 Chrome / Edge · Android Chrome（OTG 转接）· 需要 HTTPS 或 localhost 环境</p>
+  </section>
+
+  <!-- 三步卡片 -->
+  <section class="wrap" id="steps" aria-labelledby="stepsTitle">
+    <h2 id="stepsTitle" class="section-title">三步完成烧录</h2>
+    <p class="section-sub">适用于微雪 ESP32-S3-LCD-1.3（16MB flash · 8MB PSRAM · ST7789 240×240 屏幕）。</p>
+    <div class="steps-grid">
+      <div class="card step-card">
+        <span class="step-num num">1</span>
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>连接设备</h3>
+        <p>用 USB 数据线连接板载 CH343 串口（不是原生 USB 口）。在桌面 Chrome / Edge 中打开本站，点击「连接设备」并选择对应串口。</p>
+      </div>
+      <div class="card step-card">
+        <span class="step-num num">2</span>
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>在线烧录</h3>
+        <p>自动下载固件并校验 SHA-256，以 921600 波特率写入 16MB flash，完成后硬复位重启。全程显示进度与日志，失败可一键重试。</p>
+      </div>
+      <div class="card step-card">
+        <span class="step-num num">3</span>
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>接线与监视</h3>
+        <p>在接线面板生成并发送 <span class="cmd">set pins</span> 命令配置屏幕引脚；打开串口监视（115200）查看开机横幅与设备状态。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 烧录操作台 -->
+  <section class="wrap" id="flash" aria-labelledby="flashTitle">
+    <div class="section-head">
+      <h2 id="flashTitle">烧录操作台</h2>
+      <span id="deviceChip" class="chip"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg><span id="deviceChipText">未连接设备</span></span>
+    </div>
+    <div class="card flash-card">
+      <div id="fwStatus" class="banner banner-info">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>正在检查固件发布状态…</span>
+      </div>
+      <div id="fwBanner" class="banner banner-warn" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+        <span id="fwBannerText"></span>
+      </div>
+      <div id="fwMeta" class="fw-meta" hidden></div>
+
+      <div class="tabs" role="tablist" aria-label="烧录模式">
+        <button class="tab" role="tab" id="tab-online" aria-controls="panel-online" aria-selected="true" type="button">整片镜像（首次烧录）</button>
+        <button class="tab" role="tab" id="tab-parts" aria-controls="panel-parts" aria-selected="false" tabindex="-1" type="button">分段升级（保留设置·推荐）</button>
+        <button class="tab" role="tab" id="tab-local" aria-controls="panel-local" aria-selected="false" tabindex="-1" type="button">本地 bin（高级）</button>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="panel-online" aria-labelledby="tab-online">
+        <p>下载官方合并镜像 <span class="cmd">merged.bin</span>，校验 SHA-256 后从 <span class="cmd">0x0</span> 整片写入（16MB · DIO · 80MHz）。适合首次烧录。<strong>注意：整片写入会覆盖设置区（NVS），接线 / WiFi / 场景设置将恢复出厂默认</strong>；生物与素材不受影响。日常升级请改用「分段升级」以保留设置。</p>
+        <div class="wiring-actions">
+          <button id="btnFlashMerged" class="btn btn-primary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>连接设备并烧录
+          </button>
+          <button id="btnRetry" class="btn btn-ghost" type="button" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>重试烧录
+          </button>
+          <button id="btnOpenMonitor" class="btn btn-ghost" type="button" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>打开串口监视
+          </button>
+        </div>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="panel-parts" aria-labelledby="tab-parts" hidden>
+        <p>按官方偏移分别写入三段固件（bootloader / 分区表 / 应用），<strong>不触碰设置区（NVS）：升级后接线、WiFi、场景设置全部保留</strong>。日常升级推荐此模式。文件与偏移来自 manifest.parts：</p>
+        <ul id="partsList" class="parts-list"></ul>
+        <p id="partsHint" class="field-note" hidden>manifest 未提供 parts 列表，三段烧录暂不可用。</p>
+        <div class="wiring-actions">
+          <button id="btnFlashParts" class="btn btn-primary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-chip"/></svg>连接设备并三段烧录
+          </button>
+        </div>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="panel-local" aria-labelledby="tab-local" hidden>
+        <div class="banner banner-err">
+          <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+          <span><strong>警告：将覆盖设备现有固件。</strong>请确认文件与偏移正确；勾选「擦除整片 flash」会清空全部数据（配置、素材），不可撤销。</span>
+        </div>
+        <div class="field">
+          <label for="localFile">本地 bin 文件</label>
+          <input id="localFile" type="file" accept=".bin,application/octet-stream">
+          <span id="localFileNote" class="field-note">未选择文件。</span>
+        </div>
+        <div class="field">
+          <label for="localOffset">写入偏移（十六进制或十进制，默认 0x0）</label>
+          <input id="localOffset" type="text" value="0x0" inputmode="text" autocomplete="off" spellcheck="false">
+        </div>
+        <label class="check-row" for="localErase">
+          <input id="localErase" type="checkbox">
+          <span>烧录前擦除整片 flash（eraseAll，破坏性操作，需二次确认）</span>
+        </label>
+        <p class="field-note">恢复旧固件（如 CyberTank 备份）请在此模式选择本地 bin 文件；本站不提供备份下载。</p>
+        <div class="wiring-actions">
+          <button id="btnFlashLocal" class="btn btn-primary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg>连接设备并写入本地 bin
+          </button>
+        </div>
+      </div>
+
+      <div class="progress-block">
+        <div class="progress-label">
+          <span id="progressLabel">等待开始</span>
+          <span id="progressPct" class="num">0%</span>
+        </div>
+        <div id="progressBar" class="progress" role="progressbar" aria-label="烧录进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <p id="flashStatus" class="status-line status-idle" role="status" aria-live="polite"></p>
+
+      <div>
+        <div class="log-head">
+          <h3>烧录日志</h3>
+          <button id="btnClearLog" class="btn btn-ghost btn-sm" type="button">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"/></svg>清空
+          </button>
+        </div>
+        <div id="flashLog" class="log" tabindex="0" role="log" aria-label="烧录日志" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 接线面板 -->
+  <section class="wrap" id="wiring" aria-labelledby="wiringTitle">
+    <div class="section-head">
+      <h2 id="wiringTitle">接线面板</h2>
+      <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>ST7789 · 240×240</span>
+    </div>
+    <div class="card">
+      <p class="muted" style="font-size:14.5px">官方预设（微雪 ESP32-S3-LCD-1.3）：SCK=40 · MOSI=41 · RST=42 · DC=38 · CS=39 · BL=20 · mode=0 · rot=0 · inv=1 · mhz=40。GPIO 范围 0–48，-1 表示未接；mhz 范围 10–80。</p>
+      <div class="wiring-actions" style="margin-top:14px">
+        <button id="btnPreset" class="btn btn-ghost" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>填入官方预设
+        </button>
+        <span id="pinsNote" class="field-note" role="status" aria-live="polite"></span>
+      </div>
+      <form id="pinsForm" class="pins-grid" novalidate></form>
+      <p id="pinsError" class="field-error" role="alert" hidden></p>
+      <div class="cmd-row">
+        <code id="pinsCmd" class="cmd">set pins …</code>
+        <button id="btnCopyPins" class="btn btn-ghost btn-sm" type="button">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>复制
+        </button>
+        <button id="btnSendPins" class="btn btn-primary btn-sm" type="button" disabled>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-send"/></svg>发送到设备
+        </button>
+      </div>
+      <p class="field-note" style="margin-top:10px">「发送到设备」以 115200 重开串口写入命令；设备保存配置后约 0.5 秒自动重启。烧录完成或连接串口监视后可用。</p>
+    </div>
+  </section>
+
+  <!-- 串口监视 -->
+  <section class="wrap" id="monitor" aria-labelledby="monitorTitle">
+    <div class="section-head">
+      <h2 id="monitorTitle">串口监视</h2>
+      <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>115200 · UART0（CH343）</span>
+    </div>
+    <div class="card">
+      <div class="monitor-head">
+        <button id="btnMonitor" class="btn btn-primary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg><span id="btnMonitorText">连接串口监视（115200）</span>
+        </button>
+        <span id="monitorNote" class="field-note" role="status" aria-live="polite">未连接。连接后可查看开机横幅、发送 get pins / get state。</span>
+      </div>
+      <div class="quick-row">
+        <span>快捷命令：</span>
+        <button class="btn btn-ghost btn-sm quick-cmd" type="button" data-cmd="get pins" disabled>get pins</button>
+        <button class="btn btn-ghost btn-sm quick-cmd" type="button" data-cmd="get state" disabled>get state</button>
+        <button class="btn btn-ghost btn-sm quick-cmd" type="button" data-cmd="help" disabled>help</button>
+      </div>
+      <form id="monitorForm" class="send-row">
+        <label class="sr-only" for="monitorInput">发送到串口的命令（回车结尾）</label>
+        <input id="monitorInput" type="text" placeholder="输入命令，如 get state" autocomplete="off" spellcheck="false" disabled>
+        <button id="btnMonitorSend" class="btn btn-primary" type="submit" disabled>
+          <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>发送
+        </button>
+      </form>
+      <div style="margin-top:16px">
+        <div class="log-head">
+          <h3>监视日志</h3>
+          <button id="btnClearMonitor" class="btn btn-ghost btn-sm" type="button">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"/></svg>清空
+          </button>
+        </div>
+        <div id="monitorLog" class="log" tabindex="0" role="log" aria-label="串口监视日志" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 常见问题 -->
+  <section class="wrap" id="faq" aria-labelledby="faqTitle">
+    <h2 id="faqTitle" class="section-title">常见问题</h2>
+    <div class="faq-list">
+      <details>
+        <summary>哪些浏览器和设备可以用？<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="faq-body">桌面 Chrome / Edge（Windows、macOS、ChromeOS、Linux）与 Android Chrome（需 OTG 转接线）。Firefox、Safari 与 iOS 目前不支持 Web Serial。页面必须运行在 HTTPS 或 localhost 下。</div>
+      </details>
+      <details>
+        <summary>连接失败或找不到串口怎么办？<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="faq-body">确认使用板载 CH343 串口（USB 数据线接「UART」口，不是原生 USB 口）；安装 CH343 驱动；关闭其他占用串口的程序（串口监视器、IDE 等）；换一根支持数据的 USB 线。烧录时设备会自动进入下载模式，无需手动按键。</div>
+      </details>
+      <details>
+        <summary>提示「固件尚未发布」是什么意思？<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="faq-body">表示 firmware-dist/ 下还没有有效的 manifest.json 或固件文件（站点刚部署、固件尚未集成发布）。在线烧录暂不可用，但你仍可以使用「本地 bin（高级）」模式烧录自己编译或获得的 bin 文件。</div>
+      </details>
+      <details>
+        <summary>如何恢复旧固件（例如 CyberTank 备份）？<svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="faq-body">使用「本地 bin（高级）」模式：选择完整的 16MB 备份 bin，偏移填 0x0，按需勾选擦除。本站不提供任何备份文件下载；擦除与覆盖均为破坏性操作，请谨慎确认。</div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <p><strong>AquaMind</strong> · 灵汐水族箱 — 开源硬件水族箱项目</p>
+    <p class="muted">纯静态页面 · 零 CDN · 无跟踪 · 固件 v1.0.0</p>
+    <a class="btn btn-ghost btn-sm" href="#top">回到顶部</a>
+  </div>
+</footer>
+
+<!-- 破坏性操作二次确认 -->
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody">
+    <h3 id="modalTitle"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span id="modalTitleText">确认擦除并烧录？</span></h3>
+    <p id="modalBody">此操作将擦除整片 flash 并覆盖设备现有固件，不可撤销。设备上的接线配置、WiFi、生物与素材将全部丢失。</p>
+    <div class="modal-actions">
+      <button id="modalCancel" class="btn btn-ghost" type="button">取消</button>
+      <button id="modalConfirm" class="btn btn-danger" type="button">确认擦除并烧录</button>
+    </div>
+  </div>
+</div>
+
+<noscript><p style="padding:20px;text-align:center">本页面需要启用 JavaScript 才能烧录固件。</p></noscript>
+
+<script type="module">
+import { ESPLoader, Transport } from './vendor/esptool-js-0.7.1.bundle.js';
+
+/* ================= 工具 ================= */
+const $ = (id) => document.getElementById(id);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function icon(name, small) {
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('class', small ? 'icon icon-sm' : 'icon');
+  s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS(SVG_NS, 'use');
+  u.setAttribute('href', '#i-' + name);
+  s.appendChild(u);
+  return s;
+}
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(2) + ' MB';
+}
+function nowStamp() {
+  const d = new Date();
+  const p = (x) => String(x).padStart(2, '0');
+  return '[' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '] ';
+}
+function hexAddr(n) { return '0x' + n.toString(16).toUpperCase(); }
+
+/* ================= 主题 ================= */
+const THEME_KEY = 'aquamind-theme';
+const themeBtn = $('themeToggle');
+function currentTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  themeBtn.setAttribute('aria-pressed', String(t === 'dark'));
+  themeBtn.setAttribute('aria-label', t === 'dark' ? '切换浅色主题' : '切换深色主题');
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* 忽略 */ }
+}
+themeBtn.addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
+applyTheme(currentTheme());
+
+/* ================= 日志 ================= */
+const MAX_LOG_LINES = 2500;
+function appendLog(el, text, cls) {
+  const line = document.createElement('div');
+  line.className = 'log-line' + (cls ? ' ' + cls : '');
+  line.textContent = text;
+  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+  el.appendChild(line);
+  while (el.childElementCount > MAX_LOG_LINES) el.removeChild(el.firstChild);
+  if (nearBottom) el.scrollTop = el.scrollHeight;
+}
+function logFlash(msg, kind) {
+  const cls = kind === 'err' ? 'log-err' : kind === 'ok' ? 'log-ok' : kind === 'warn' ? 'log-warn' : '';
+  const prefix = kind === 'err' ? '错误 · ' : kind === 'ok' ? '完成 · ' : kind === 'warn' ? '注意 · ' : '';
+  appendLog($('flashLog'), nowStamp() + prefix + msg, cls);
+}
+/* esptool-js terminal 适配：按行写入日志面板 */
+function espTerminal(el) {
+  return {
+    clean() { /* 保留历史日志 */ },
+    write(s) {
+      String(s).split(/[\r\n]+/).forEach((t) => { if (t.length) appendLog(el, t); });
+    },
+    writeLine(s) { this.write(s); }
+  };
+}
+$('btnClearLog').addEventListener('click', () => { $('flashLog').textContent = ''; });
+$('btnClearMonitor').addEventListener('click', () => { $('monitorLog').textContent = ''; });
+
+/* ================= 状态与进度 ================= */
+let device = null;        // SerialPort
+let loader = null;        // ESPLoader
+let monitorSession = null; // { reader, writer }
+let flashing = false;
+let manifest = null;
+let progFiles = [];
+
+function setFlashStatus(kind, text) {
+  const el = $('flashStatus');
+  el.className = 'status-line status-' + kind;
+  el.textContent = '';
+  if (kind === 'busy') {
+    const sp = document.createElement('span');
+    sp.className = 'spinner';
+    sp.setAttribute('aria-hidden', 'true');
+    el.appendChild(sp);
+  } else {
+    el.appendChild(icon(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info'));
+  }
+  const span = document.createElement('span');
+  span.textContent = text;
+  el.appendChild(span);
+}
+function setProgress(p) {
+  const pct = Math.max(0, Math.min(100, Math.round(p * 100)));
+  $('progressFill').style.transform = 'scaleX(' + (pct / 100) + ')';
+  $('progressBar').setAttribute('aria-valuenow', String(pct));
+  $('progressPct').textContent = pct + '%';
+}
+function progressReset(label) {
+  $('progressLabel').textContent = label;
+  setProgress(0);
+}
+function reportProgress(fileIndex, written, total) {
+  const done = progFiles.slice(0, fileIndex).reduce((a, b) => a + b, 0);
+  const all = progFiles.reduce((a, b) => a + b, 0) || total || 1;
+  setProgress(Math.min(1, (done + written) / all));
+  $('progressLabel').textContent = '写入 ' + (fileIndex + 1) + '/' + progFiles.length + ' · ' + fmtBytes(written) + ' / ' + fmtBytes(total);
+}
+function setDeviceChip(state) {
+  const chip = $('deviceChip');
+  const text = $('deviceChipText');
+  chip.className = 'chip' + (state === 'none' ? '' : ' chip-ok');
+  chip.textContent = '';
+  chip.appendChild(icon(state === 'monitor' ? 'terminal' : 'plug'));
+  text.textContent = state === 'loader' ? '已连接 · 下载模式' : state === 'monitor' ? '串口监视中' : '未连接设备';
+  chip.appendChild(text);
+}
+
+/* ================= 浏览器支持检测 ================= */
+const hasSerial = 'serial' in navigator;
+const serialOK = hasSerial && window.isSecureContext;
+function initSupport() {
+  if (serialOK) return;
+  const banner = $('supportBanner');
+  banner.hidden = false;
+  let msg;
+  if (!hasSerial) {
+    const ua = navigator.userAgent;
+    if (/Firefox\//.test(ua)) msg = '当前浏览器（Firefox）不支持 Web Serial，无法烧录。请改用桌面 Chrome / Edge，或 Android Chrome（OTG）。';
+    else if (/iPhone|iPad|iPod/.test(ua) || (/Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua))) msg = 'iOS / Safari 不支持 Web Serial，无法烧录。请改用桌面 Chrome / Edge，或 Android Chrome（OTG）。';
+    else msg = '当前浏览器不支持 Web Serial，无法烧录。请使用桌面 Chrome / Edge，或 Android Chrome（OTG 转接）。';
+  } else {
+    msg = 'Web Serial 需要安全上下文：请通过 HTTPS 或 localhost 访问本站（当前为 ' + location.protocol + '）。';
+  }
+  $('supportText').textContent = msg;
+  logFlash(msg, 'warn');
+}
+
+/* ================= 固件 manifest ================= */
+function chipEl(text, iconName) {
+  const c = document.createElement('span');
+  c.className = 'chip';
+  if (iconName) c.appendChild(icon(iconName, true));
+  const s = document.createElement('span');
+  s.textContent = text;
+  c.appendChild(s);
+  return c;
+}
+function renderFwMeta() {
+  const meta = $('fwMeta');
+  meta.textContent = '';
+  meta.appendChild(chipEl('固件 v' + (manifest.version || '?'), 'chip'));
+  meta.appendChild(chipEl(manifest.chip || 'ESP32-S3', 'chip'));
+  meta.appendChild(chipEl((manifest.flash_size || '16MB') + ' flash', 'chip'));
+  meta.appendChild(chipEl('烧录波特率 ' + (manifest.baud || 921600), 'zap'));
+  meta.hidden = false;
+  const list = $('partsList');
+  list.textContent = '';
+  const parts = Array.isArray(manifest.parts) ? manifest.parts : [];
+  parts.forEach((p) => {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = p.file;
+    const off = document.createElement('span');
+    off.className = 'cmd';
+    off.textContent = '@ ' + hexAddr(p.offset || 0);
+    li.appendChild(name);
+    li.appendChild(off);
+    list.appendChild(li);
+  });
+  $('partsHint').hidden = parts.length > 0;
+}
+function showFwBanner(reason) {
+  $('fwStatus').hidden = true;
+  $('fwMeta').hidden = true;
+  const b = $('fwBanner');
+  b.hidden = false;
+  $('fwBannerText').textContent = '固件尚未发布' + (reason ? '（' + reason + '）' : '') +
+    '：在线烧录暂不可用。你仍可使用「本地 bin（高级）」模式烧录自己的文件；固件发布后刷新本页即可在线烧录。';
+}
+async function loadManifest() {
+  try {
+    const r = await fetch('firmware-dist/manifest.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const m = await r.json();
+    if (!m || m.project !== 'AquaMind' || !m.merged) throw new Error('manifest 内容无效');
+    if (!m.merged.sha256 || !/^[0-9a-fA-F]{64}$/.test(m.merged.sha256)) throw new Error('占位 manifest，merged.bin 尚未发布');
+    manifest = m;
+    $('fwStatus').hidden = true;
+    renderFwMeta();
+    logFlash('固件已发布：v' + m.version + ' · ' + m.chip + ' · ' + m.flash_size, 'ok');
+  } catch (e) {
+    manifest = null;
+    showFwBanner(e && e.message ? e.message : String(e));
+    logFlash('固件尚未发布：manifest.json 不可用（' + (e && e.message ? e.message : e) + '）', 'warn');
+  }
+  updateFlashButtons();
+}
+
+/* ================= 按钮可用性 ================= */
+function updateFlashButtons() {
+  const hasParts = !!(manifest && Array.isArray(manifest.parts) && manifest.parts.length);
+  $('heroConnect').disabled = !serialOK;
+  $('btnFlashMerged').disabled = !serialOK || !manifest || flashing;
+  $('btnFlashParts').disabled = !serialOK || !hasParts || flashing;
+  $('btnFlashLocal').disabled = !serialOK || flashing;
+  $('btnMonitor').disabled = !serialOK || flashing;
+  document.querySelectorAll('.tab').forEach((t) => { t.disabled = flashing; });
+  updateSendPins();
+}
+function updateSendPins() {
+  $('btnSendPins').disabled = !serialOK || !device || flashing || !pinsValid();
+}
+function setBusy(b) {
+  flashing = b;
+  updateFlashButtons();
+}
+
+/* ================= 串口 / loader 生命周期 ================= */
+async function acquireLoader() {
+  if (loader) return loader;
+  if (!device) device = await navigator.serial.requestPort();
+  if (monitorSession) await closeMonitor();
+  const transport = new Transport(device);
+  loader = new ESPLoader({
+    transport,
+    baudrate: (manifest && manifest.baud) || 921600,
+    romBaudrate: 115200,
+    terminal: espTerminal($('flashLog'))
+  });
+  setDeviceChip('loader');
+  updateSendPins();
+  logFlash('正在连接设备（自动进入下载模式）…');
+  await loader.main();
+  const chipName = loader.chip && loader.chip.CHIP_NAME ? loader.chip.CHIP_NAME : '未知芯片';
+  logFlash('已连接：' + chipName, 'ok');
+  return loader;
+}
+async function releaseLoader() {
+  if (!loader) return;
+  try { await loader.transport.disconnect(); } catch (e) { /* 端口可能已断开 */ }
+  loader = null;
+}
+function friendlyErr(err) {
+  if (err && err.name === 'NotFoundError') return '已取消选择串口（未选择设备）。';
+  if (err && err.name === 'SecurityError') return '浏览器阻止了串口访问：请确认 HTTPS/localhost 环境并允许串口权限。';
+  if (err && err.name === 'NetworkError') return '串口打开失败：设备可能被其他程序占用，或已断开。';
+  return err && err.message ? err.message : String(err);
+}
+
+/* ================= 固件下载与校验 ================= */
+async function fetchBin(file, sha256) {
+  logFlash('下载固件 ' + file + ' …');
+  const resp = await fetch('firmware-dist/' + file, { cache: 'no-cache' });
+  if (!resp.ok) throw new Error('固件文件缺失（' + file + '，HTTP ' + resp.status + '）。固件尚未发布，可改用本地 bin 模式。');
+  const buf = await resp.arrayBuffer();
+  const data = new Uint8Array(buf);
+  if (!data.length) throw new Error(file + ' 为空文件');
+  if (sha256 && /^[0-9a-fA-F]{64}$/.test(sha256)) {
+    if (!crypto.subtle) throw new Error('当前环境无法计算 SHA-256（需要 HTTPS 或 localhost）');
+    const dig = await crypto.subtle.digest('SHA-256', buf);
+    const hex = Array.from(new Uint8Array(dig)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hex !== sha256.toLowerCase()) {
+      throw new Error('SHA-256 校验失败：' + file + ' 与 manifest 不一致，已中止烧录。请刷新页面或联系维护者。');
+    }
+    logFlash(file + ' SHA-256 校验通过（' + fmtBytes(data.length) + '）', 'ok');
+  } else {
+    logFlash('manifest 未提供 ' + file + ' 的 SHA-256，跳过完整性校验', 'warn');
+  }
+  return data;
+}
+function parseOffset(s) {
+  const t = String(s).trim();
+  let n;
+  if (/^0x[0-9a-fA-F]+$/.test(t)) n = parseInt(t, 16);
+  else if (/^\d+$/.test(t)) n = parseInt(t, 10);
+  else throw new Error('偏移格式无效（示例：0x0、0x10000、65536）');
+  if (!Number.isFinite(n) || n < 0 || n > 0xFFFFFF) throw new Error('偏移超出范围（0 – 0xFFFFFF）');
+  return n;
+}
+
+/* ================= 烧录主流程 ================= */
+async function runFlash(kind) {
+  if (flashing || !serialOK) return;
+  setBusy(true);
+  $('btnRetry').hidden = true;
+  $('btnOpenMonitor').hidden = true;
+  setFlashStatus('busy', '准备中…');
+  try {
+    let fileArray = [];
+    if (kind === 'merged') {
+      if (!manifest || !manifest.merged) throw new Error('固件尚未发布：manifest 不可用');
+      progressReset('下载并校验 merged.bin');
+      const data = await fetchBin(manifest.merged.file, manifest.merged.sha256);
+      fileArray = [{ data, address: manifest.merged.offset || 0 }];
+      progFiles = [data.length];
+    } else if (kind === 'parts') {
+      if (!manifest || !Array.isArray(manifest.parts) || !manifest.parts.length) throw new Error('固件尚未发布：manifest.parts 缺失');
+      progressReset('下载并校验 ' + manifest.parts.length + ' 段固件');
+      progFiles = [];
+      for (const p of manifest.parts) {
+        const data = await fetchBin(p.file, p.sha256);
+        fileArray.push({ data, address: p.offset || 0 });
+        progFiles.push(data.length);
+      }
+    } else {
+      const f = $('localFile').files && $('localFile').files[0];
+      if (!f) throw new Error('请先选择本地 bin 文件');
+      const addr = parseOffset($('localOffset').value);
+      const data = new Uint8Array(await f.arrayBuffer());
+      if (!data.length) throw new Error('所选文件为空');
+      fileArray = [{ data, address: addr }];
+      progFiles = [data.length];
+      progressReset('准备写入 ' + f.name + ' @ ' + hexAddr(addr));
+    }
+
+    const l = await acquireLoader();
+    const eraseAll = kind === 'local' && $('localErase').checked;
+    setFlashStatus('busy', '正在烧录，请勿断开 USB…');
+    logFlash('开始写入 ' + fileArray.length + ' 个文件' + (eraseAll ? '（先擦除整片 flash）' : '') + '，压缩传输，写后 MD5 校验');
+    await l.writeFlash({
+      fileArray,
+      flashSize: '16MB',
+      flashMode: 'dio',
+      flashFreq: '80',
+      eraseAll,
+      compress: true,
+      reportProgress,
+      calculateMD5Hash: true
+    });
+    setProgress(1);
+    $('progressLabel').textContent = '写入完成，正在硬复位…';
+    logFlash('写入完成，MD5 校验通过，正在硬复位…', 'ok');
+    await l.after('hard_reset');
+    await releaseLoader();
+    setDeviceChip('none');
+    setFlashStatus('ok', '烧录完成！设备已重启。可打开串口监视查看开机横幅，或在接线面板发送配置。');
+    logFlash('烧录完成，设备已硬复位。', 'ok');
+    $('btnOpenMonitor').hidden = false;
+    $('btnRetry').hidden = true;
+  } catch (err) {
+    const msg = friendlyErr(err);
+    logFlash('烧录失败：' + msg, 'err');
+    setFlashStatus('err', '烧录失败：' + msg);
+    await releaseLoader();
+    setDeviceChip(monitorSession ? 'monitor' : 'none');
+    $('btnRetry').hidden = false;
+    $('btnRetry').dataset.kind = kind;
+  } finally {
+    setBusy(false);
+  }
+}
+
+$('btnFlashMerged').addEventListener('click', () => runFlash('merged'));
+$('btnFlashParts').addEventListener('click', () => runFlash('parts'));
+$('btnRetry').addEventListener('click', () => runFlash($('btnRetry').dataset.kind || 'merged'));
+$('heroConnect').addEventListener('click', () => {
+  if (!serialOK) return;
+  if (!manifest) {
+    selectTab('tab-local');
+    $('flash').scrollIntoView({ behavior: 'smooth' });
+    logFlash('固件尚未发布：已切换到「本地 bin（高级）」模式，可选择自己的 bin 文件烧录。', 'warn');
+    return;
+  }
+  selectTab('tab-online');
+  runFlash('merged');
+});
+$('btnOpenMonitor').addEventListener('click', async () => {
+  $('monitor').scrollIntoView({ behavior: 'smooth' });
+  try { await openMonitor(); } catch (e) { setMonitorNote('连接失败：' + friendlyErr(e), true); }
+});
+
+/* 本地 bin 控件 */
+$('localFile').addEventListener('change', () => {
+  const f = $('localFile').files && $('localFile').files[0];
+  $('localFileNote').textContent = f ? '已选择：' + f.name + '（' + fmtBytes(f.size) + '）' : '未选择文件。';
+});
+$('localErase').addEventListener('change', () => {
+  const b = $('btnFlashLocal');
+  b.classList.toggle('btn-danger', $('localErase').checked);
+  b.classList.toggle('btn-primary', !$('localErase').checked);
+});
+$('btnFlashLocal').addEventListener('click', async () => {
+  if (flashing || !serialOK) return;
+  if ($('localErase').checked) {
+    const ok = await confirmDanger();
+    if (!ok) return;
+  }
+  runFlash('local');
+});
+
+/* ================= 破坏性操作二次确认 ================= */
+let modalResolve = null;
+let modalLastFocus = null;
+function confirmDanger() {
+  return new Promise((resolve) => {
+    modalResolve = resolve;
+    modalLastFocus = document.activeElement;
+    $('modalBackdrop').hidden = false;
+    $('modalCancel').focus();
+  });
+}
+function closeModal(result) {
+  $('modalBackdrop').hidden = true;
+  const r = modalResolve;
+  modalResolve = null;
+  if (modalLastFocus && typeof modalLastFocus.focus === 'function') modalLastFocus.focus();
+  if (r) r(result);
+}
+$('modalConfirm').addEventListener('click', () => closeModal(true));
+$('modalCancel').addEventListener('click', () => closeModal(false));
+$('modalBackdrop').addEventListener('click', (e) => { if (e.target === $('modalBackdrop')) closeModal(false); });
+document.addEventListener('keydown', (e) => {
+  if ($('modalBackdrop').hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeModal(false); }
+  if (e.key === 'Tab') {
+    const first = $('modalCancel'), last = $('modalConfirm');
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+/* ================= 模式选项卡 ================= */
+const TABS = ['tab-online', 'tab-parts', 'tab-local'];
+function selectTab(id) {
+  TABS.forEach((tid) => {
+    const t = $(tid);
+    const sel = tid === id;
+    t.setAttribute('aria-selected', String(sel));
+    t.tabIndex = sel ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !sel;
+  });
+}
+TABS.forEach((tid, i) => {
+  $(tid).addEventListener('click', () => selectTab(tid));
+  $(tid).addEventListener('keydown', (e) => {
+    let j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = TABS.length - 1;
+    if (j >= 0) { e.preventDefault(); selectTab(TABS[j]); $(TABS[j]).focus(); }
+  });
+});
+
+/* ================= 接线面板 ================= */
+const PIN_FIELDS = [
+  { k: 'sck', label: 'SCK（时钟）', min: -1, max: 48, def: 40 },
+  { k: 'mosi', label: 'MOSI（数据）', min: -1, max: 48, def: 41 },
+  { k: 'rst', label: 'RST（复位）', min: -1, max: 48, def: 42 },
+  { k: 'dc', label: 'DC（命令/数据）', min: -1, max: 48, def: 38 },
+  { k: 'cs', label: 'CS（片选）', min: -1, max: 48, def: 39 },
+  { k: 'bl', label: 'BL（背光）', min: -1, max: 48, def: 20 },
+  { k: 'mode', label: 'SPI 模式', min: 0, max: 3, def: 0, options: [0, 1, 2, 3] },
+  { k: 'rot', label: '旋转 rot', min: 0, max: 3, def: 0, options: [0, 1, 2, 3] },
+  { k: 'inv', label: '反色 inv', min: 0, max: 1, def: 1, options: [0, 1] },
+  { k: 'mhz', label: '频率 mhz', min: 10, max: 80, def: 40 }
+];
+function buildPinsForm() {
+  const form = $('pinsForm');
+  PIN_FIELDS.forEach((f) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    const label = document.createElement('label');
+    label.htmlFor = 'pin-' + f.k;
+    label.textContent = f.label;
+    let input;
+    if (f.options) {
+      input = document.createElement('select');
+      f.options.forEach((v) => {
+        const o = document.createElement('option');
+        o.value = String(v);
+        o.textContent = String(v);
+        input.appendChild(o);
+      });
+      input.value = String(f.def);
+    } else {
+      input = document.createElement('input');
+      input.type = 'number';
+      input.min = String(f.min);
+      input.max = String(f.max);
+      input.step = '1';
+      input.inputMode = 'numeric';
+      input.value = String(f.def);
+    }
+    input.id = 'pin-' + f.k;
+    input.addEventListener('input', refreshPins);
+    input.addEventListener('change', refreshPins);
+    wrap.appendChild(label);
+    wrap.appendChild(input);
+    form.appendChild(wrap);
+  });
+  form.addEventListener('submit', (e) => e.preventDefault());
+}
+function readPins() {
+  const vals = {};
+  const errors = [];
+  PIN_FIELDS.forEach((f) => {
+    const el = $('pin-' + f.k);
+    const raw = el.value.trim();
+    const n = Number(raw);
+    if (raw === '' || !Number.isInteger(n) || n < f.min || n > f.max) {
+      errors.push(f.k + ' 需为 ' + f.min + '–' + f.max + ' 的整数');
+    }
+    vals[f.k] = n;
+  });
+  return { vals, errors };
+}
+function pinsValid() { return readPins().errors.length === 0; }
+function refreshPins() {
+  const { vals, errors } = readPins();
+  const errEl = $('pinsError');
+  if (errors.length) {
+    errEl.hidden = false;
+    errEl.textContent = '';
+    errEl.appendChild(icon('alert', true));
+    const s = document.createElement('span');
+    s.textContent = '字段无效：' + errors.join('；');
+    errEl.appendChild(s);
+  } else {
+    errEl.hidden = true;
+  }
+  const cmd = 'set pins ' + PIN_FIELDS.map((f) => f.k + '=' + vals[f.k]).join(' ');
+  $('pinsCmd').textContent = cmd;
+  updateSendPins();
+}
+$('btnPreset').addEventListener('click', () => {
+  PIN_FIELDS.forEach((f) => { $('pin-' + f.k).value = String(f.def); });
+  refreshPins();
+  $('pinsNote').textContent = '已填入官方预设（微雪 ESP32-S3-LCD-1.3）。';
+});
+$('btnCopyPins').addEventListener('click', async () => {
+  const cmd = $('pinsCmd').textContent;
+  const note = $('pinsNote');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(cmd);
+    } else {
+      const range = document.createRange();
+      range.selectNodeContents($('pinsCmd'));
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const ok = document.execCommand('copy');
+      sel.removeAllRanges();
+      if (!ok) throw new Error('execCommand 失败');
+    }
+    note.textContent = '命令已复制到剪贴板。';
+  } catch (e) {
+    note.textContent = '复制失败，请手动选择命令文本复制。';
+  }
+});
+$('btnSendPins').addEventListener('click', async () => {
+  if (!device) { $('pinsNote').textContent = '请先烧录或连接串口监视，再发送命令。'; return; }
+  const cmd = $('pinsCmd').textContent;
+  const note = $('pinsNote');
+  note.textContent = '正在发送…';
+  try {
+    if (loader) await releaseLoader();
+    if (!monitorSession) await openMonitor();
+    await monitorWrite(cmd);
+    logFlash('已发送接线配置：' + cmd, 'ok');
+    note.textContent = '命令已发送。设备保存后约 0.5 秒自动重启，可在监视日志查看回显。';
+  } catch (e) {
+    note.textContent = '发送失败：' + friendlyErr(e);
+    logFlash('发送接线配置失败：' + friendlyErr(e), 'err');
+  }
+});
+
+/* ================= 串口监视 ================= */
+function setMonitorNote(text, isErr) {
+  const el = $('monitorNote');
+  el.textContent = text;
+  el.className = isErr ? 'field-error' : 'field-note';
+}
+function updateMonitorUI(connected) {
+  $('btnMonitorText').textContent = connected ? '断开串口监视' : '连接串口监视（115200）';
+  $('monitorInput').disabled = !connected;
+  $('btnMonitorSend').disabled = !connected;
+  document.querySelectorAll('.quick-cmd').forEach((b) => { b.disabled = !connected; });
+  setDeviceChip(connected ? 'monitor' : (loader ? 'loader' : 'none'));
+  updateSendPins();
+}
+async function openMonitor() {
+  if (monitorSession) return;
+  if (!serialOK) throw new Error('当前环境不支持 Web Serial');
+  const btn = $('btnMonitor');
+  btn.disabled = true;
+  $('btnMonitorText').textContent = '连接中…';
+  try {
+    if (!device) device = await navigator.serial.requestPort();
+    if (loader) await releaseLoader();
+    await device.open({ baudRate: 115200 });
+    const reader = device.readable.getReader();
+    const writer = device.writable.getWriter();
+    monitorSession = { reader, writer };
+    updateMonitorUI(true);
+    setMonitorNote('已连接（115200）。设备重启后可看到开机横幅。');
+    appendLog($('monitorLog'), nowStamp() + '串口已打开（115200）', 'log-ok');
+    monitorLoop(reader);
+  } catch (e) {
+    monitorSession = null;
+    updateMonitorUI(false);
+    setMonitorNote('连接失败：' + friendlyErr(e), true);
+    throw e;
+  } finally {
+    btn.disabled = !serialOK || flashing;
+    updateMonitorUI(!!monitorSession);
+  }
+}
+async function monitorLoop(reader) {
+  const decoder = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).replace(/\r$/, '');
+        buf = buf.slice(i + 1);
+        appendLog($('monitorLog'), line, 'log-line');
+      }
+      if (buf.length > 4096) { appendLog($('monitorLog'), buf); buf = ''; }
+    }
+  } catch (e) {
+    if (monitorSession) appendLog($('monitorLog'), nowStamp() + '串口读取中断：' + friendlyErr(e), 'log-err');
+  }
+}
+async function closeMonitor() {
+  if (!monitorSession) return;
+  const s = monitorSession;
+  monitorSession = null;
+  try { await s.reader.cancel(); } catch (e) { /* 忽略 */ }
+  try { s.reader.releaseLock(); } catch (e) { /* 忽略 */ }
+  try { await s.writer.close(); } catch (e) { try { s.writer.releaseLock(); } catch (e2) { /* 忽略 */ } }
+  try { await device.close(); } catch (e) { /* 忽略 */ }
+  updateMonitorUI(false);
+  appendLog($('monitorLog'), nowStamp() + '串口已关闭', 'log-out');
+}
+async function monitorWrite(text) {
+  if (!monitorSession) throw new Error('串口监视未连接');
+  await monitorSession.writer.write(new TextEncoder().encode(text + '\n'));
+  appendLog($('monitorLog'), '> ' + text, 'log-out');
+}
+$('btnMonitor').addEventListener('click', async () => {
+  try {
+    if (monitorSession) await closeMonitor();
+    else await openMonitor();
+  } catch (e) { /* openMonitor 已显示错误 */ }
+});
+$('monitorForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('monitorInput');
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    await monitorWrite(text);
+    input.value = '';
+  } catch (err) {
+    setMonitorNote('发送失败：' + friendlyErr(err), true);
+  }
+});
+document.querySelectorAll('.quick-cmd').forEach((b) => {
+  b.addEventListener('click', async () => {
+    try { await monitorWrite(b.dataset.cmd); }
+    catch (err) { setMonitorNote('发送失败：' + friendlyErr(err), true); }
+  });
+});
+
+/* 设备拔出 */
+if (hasSerial) {
+  navigator.serial.addEventListener('disconnect', (e) => {
+    if (device && e.target === device) {
+      appendLog($('flashLog'), nowStamp() + '设备已断开连接。', 'log-warn');
+      monitorSession = null;
+      loader = null;
+      device = null;
+      updateMonitorUI(false);
+      setDeviceChip('none');
+      updateFlashButtons();
+      setMonitorNote('设备已断开。重新插入后可再次连接。');
+    }
+  });
+}
+
+/* ================= 初始化 ================= */
+buildPinsForm();
+refreshPins();
+initSupport();
+setDeviceChip('none');
+setFlashStatus('idle', serialOK ? '就绪。点击「连接设备，开始烧录」开始。' : '当前环境不支持 Web Serial，烧录按钮已禁用。');
+updateMonitorUI(false);
+updateFlashButtons();
+loadManifest();
+</script>
+</body>
+</html>
